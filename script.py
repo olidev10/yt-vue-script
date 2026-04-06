@@ -2,31 +2,26 @@ import os
 import time
 import pickle
 import datetime
-from PIL import Image, ImageDraw, ImageFont  # type: ignore[import]
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+from create_thumbnail import create_thumbnail
 
 # IDs des vidéos sources et destination
-SOURCE_VIDEO_ID = "JAZNcjf1x7E&t=210s"
-DEST_VIDEO_ID = "JAZNcjf1x7E&t=210s"
+SOURCE_VIDEO_ID = "kcitLlX9kDw"
+DEST_VIDEO_ID = "kcitLlX9kDw"
 # Coordonnées et info du texte sur la miniature
 X_COORD = 730
 Y_COORD = 250
 TAILLE_POLICE = 120
 ATTENTE_MINUTES = 8  # Titre mis à jour toutes les..
 
-dernier_texte_miniature = ""
+dernier_texte_miniature = None
 
 def get_authenticated_service():
     maintenant = datetime.datetime.now()
-    heure = maintenant.hour
-    # Rotation 12h/12h
-    if 8 <= heure < 20:
-        token_file = "token_2.pickle"
-        label = "PROJET n°2 (JOUR)"
-    else:
-        token_file = "token.pickle"
-        label = "PROJET n°1 (NUIT)"
+    # heure = maintenant.hour
+    
+    token_file = "token.pickle"
 
     if not os.path.exists(token_file):
         raise Exception(f"{token_file} manquant !")
@@ -39,78 +34,26 @@ def get_authenticated_service():
 
 def get_thumbnail_logic(views):
     """Gère les miniatures : message fixe sous 1000 vues, puis paliers de 100 vues"""
-    if views < 90:
-        # Texte fixe pour économiser le quota et le rate limit sous 1000 vues
-        return "Cette vidéo va faire\nmoins de 100 vues"
-    
-    elif views < 190:
-        # Texte fixe pour économiser le quota et le rate limit sous 1000 vues
-        return "Cette vidéo va faire\nmoins de 200 vues"
-    
-    elif views < 290:
-        # Texte fixe pour économiser le quota et le rate limit sous 1000 vues
-        return "Cette vidéo va faire\nmoins de 300 vues"
-    
-    elif views < 390:
-        # Texte fixe pour économiser le quota et le rate limit sous 1000 vues
-        return "Cette vidéo va faire\nmoins de 400 vues"
-    
-    elif views < 490:
-        # Texte fixe pour économiser le quota et le rate limit sous 1000 vues
-        return "Cette vidéo va faire\nmoins de 500 vues"
-    
-    elif views < 590:
-        # Texte fixe pour économiser le quota et le rate limit sous 1000 vues
-        return "Cette vidéo va faire\nmoins de 600 vues"
-    
-    elif views < 690:
-        # Texte fixe pour économiser le quota et le rate limit sous 1000 vues
-        return "Cette vidéo va faire\nmoins de 700 vues"
-    
-    elif views < 790:
-        # Texte fixe pour économiser le quota et le rate limit sous 1000 vues
-        return "Cette vidéo va faire\nmoins de 800 vues"
-    
-    elif views < 890:
-        # Texte fixe pour économiser le quota et le rate limit sous 1000 vues
-        return "Cette vidéo va faire\nmoins de 900 vues"
-    
-    elif views < 1000:
-        # Texte fixe pour économiser le quota et le rate limit sous 1000 vues
-        return "Cette vidéo va faire\nmoins de 1 000 vues"
-    
+    if views < 1000:
+        rounded = ((views // 100) + 1) * 100
+        if rounded > 1000:
+            rounded = 1000
+        value = f"{rounded}"
     elif views < 10000:
-        # Entre 1k et 10k : On garde la virgule
         valeur_k = (views // 100) / 10.0
-        str_k = str(valeur_k).replace('.', ',')
-        return f"Cette vidéo va faire\n{str_k}k vues"
-    
+        value = f"{valeur_k:.1f}".replace(".", ",") + "K"
     elif views < 1000000:
-        # Entre 10k et 999k : Pas de virgule
         valeur_k = views // 1000
-        return f"Cette vidéo va faire\n{valeur_k}k vues"
-    
+        value = f"{valeur_k}K"
     else:
-        # Arrondi à l'inférieur pour les millions
         valeur_m = (views // 100000) / 10.0
-        str_m = str(valeur_m).replace('.', ',')
-        return f"Cette vidéo va faire\n{str_m}M de vues"
+        value = f"{valeur_m:.1f}".replace(".", ",") + "M"
 
-def create_thumbnail(texte):
-    try:
-        img = Image.open("background.jpg")
-    except:
-        img = Image.new('RGB', (1280, 720), color=(220, 220, 220))
-    
-    draw = ImageDraw.Draw(img)
-    try:
-        font = ImageFont.truetype("arialbd.ttf", TAILLE_POLICE)
-    except:
-        font = ImageFont.load_default()
-
-    draw.text((X_COORD, Y_COORD), texte, font=font, fill="black", align="center", spacing=20)
-    img.save("current_thumbnail.jpg")
-    return "current_thumbnail.jpg"
+    return {
+        "top": "CETTE VIDÉO VA FAIRE",
+        "main": value,
+        "bottom": "vues pour être précis"
+    }
 
 def update_loop():
     global dernier_texte_miniature
@@ -122,11 +65,12 @@ def update_loop():
             
             # 1. Lecture
             source_data = youtube.videos().list(part="statistics", id=SOURCE_VIDEO_ID).execute()
+            print(source_data)
             views = int(source_data["items"][0]["statistics"]["viewCount"])
             
             # 2. TITRE
             vues_formatees = f"{views:,}".replace(",", " ")
-            nouveau_titre = f"Elle va faire {vues_formatees} vues pour être précis"
+            nouveau_titre = f"Cette Video va faire {vues_formatees} vues pour être précis"
             
             dest_data = youtube.videos().list(part="snippet", id=DEST_VIDEO_ID).execute()
             category_id = dest_data["items"][0]["snippet"]["categoryId"]
@@ -160,4 +104,7 @@ def update_loop():
         time.sleep(ATTENTE_MINUTES * 60)
 
 if __name__ == "__main__":
-    update_loop()
+    sample = get_thumbnail_logic(12340)
+    create_thumbnail(sample)
+    print("Miniature générée")
+    # update_loop()
